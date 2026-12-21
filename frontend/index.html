@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Job Post — Search jobs</title>
+  <script async src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="stylesheet" href="/static/results.css">
+</head>
+<body>
+  <main>
+    <h1><a href="/">Job Post<span>.</span></a></h1>
+    <div id="root">
+      <form action="/results">
+        <label><input aria-label="Job role" name="role" placeholder="Job role" required maxlength="120"></label>
+        <label><input aria-label="Location" name="location" placeholder="All locations" maxlength="120"></label>
+        <button aria-label="Search jobs">→</button>
+      </form>
+    </div>
+  </main>
+  <script src="/static/results.js"></script>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
