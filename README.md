@@ -1,4 +1,4 @@
-﻿# Job Post
+# Job Post
 
 From the project root in Windows PowerShell, stop any previous local server with Ctrl+C and run
 
@@ -44,3 +44,46 @@ Set both provider and board_token in data/companies.csv. The token is the employ
 | smartrecruiters | Visa | Public postings with offset and limit |
 
 The API applies role, location and page to the combined SQLite results. For SmartRecruiters, the browser requests the description on selection and the server caches it until the next successful board refresh. Provider job IDs may be strings. Identify a posting by provider, board_token and id together. Startup automatically migrates the older numeric job ID column.
+
+## Desktop client
+
+Start the web server with .\scripts\start.ps1. If it is already running on
+127.0.0.1 port 8080, reuse it. In a second PowerShell window at the project root run
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r desktop_frontend/requirements.txt
+.\.venv\Scripts\python.exe desktop_frontend/main.py
+```
+
+The desktop app uses the same search and posting detail endpoints as the website.
+Click Job Post to return to the master CV. Upload or replace a DOCX up to 20 MiB.
+The app uses local LibreOffice to generate a PDF. Install LibreOffice in its
+standard Windows location, place it in .venv/LibreOffice or put soffice on PATH.
+The desktop app saves the original DOCX, its filename and the PDF together in
+agents/private/master.sqlite3. Use the arrows to preview additional pages.
+Older PDF uploads remain readable until replaced with a DOCX. The database is local to this project checkout and
+unencrypted. Anyone with access to the file can read the CV. Search sends only
+the role, location and page to the server. The six optional contact fields save
+locally when you leave a field. Clear a field to omit it from future exports.
+
+### Convert CV
+
+Use a recent Codex CLI with ChatGPT sign-in. Check with `codex login status`.
+Run `codex login` if needed. The desktop runner expects the native executable or
+the Windows npm distribution. Search and PDF preview work without signing in.
+
+Remove private information from the DOCX before upload. The app does not redact
+PDF contents. Convert CV sends selectable text from every page and the posting
+to Codex for analysis, editing and review. Each stage uses your Codex allowance.
+The runner removes API key variables, requires ChatGPT login, disables shell
+tools and web search, and runs in read-only mode. It never puts the contact
+form values in prompts. This is a local desktop application, not a separate OS
+security boundary.
+
+One conversion runs at a time. Each stage has a ten-minute timeout. The app
+keeps JSON inputs and results in `agents/private/runs/<run_id>/`. Suspected
+injection or blocked review stops export. Check the message before retrying.
+Python verifies the reviewer handoff, adds saved details locally and writes
+`output/<Name> <Company> <Job Role>.docx` using a new A4 layout. Blank fields are omitted and repeated filenames get a numbered suffix. Review the file before sharing.
+SQLite, run data and exports are unencrypted and ignored by Git. Protect the
+checkout and remove any copies you no longer need.

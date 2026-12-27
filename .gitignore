@@ -1,16 +1,44 @@
+# Local environments, credentials and developer settings
 .venv/
-__pycache__/
-*.pyc
-data/*.sqlite3*
-
 .env
 .env.*
 !.env.example
+.codex/
+*.pem
+*.key
+*.pfx
+*.p12
+.vscode/
+.idea/
+
+# Generated files
+__pycache__/
+*.pyc
 *.log
 .pytest_cache/
 .coverage
 node_modules/
-.vscode/
-.idea/
 .DS_Store
 Thumbs.db
+/desktop_frontend/*preview*.png
+
+# Local application data. The public board configuration ships with the app.
+/data/*
+!/data/companies.csv
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# CVs, private runs, Word lock files and generated exports
+/example CV/
+/agents/private/
+/output/*
+!/output/.gitkeep
+*.docx
+*.doc
+*.docm
+*.pdf
+~$*

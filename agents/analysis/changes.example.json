@@ -1,0 +1,24 @@
+{
+  "run_id": "fictional-example",
+  "job_id": "demo-1",
+  "master_revision": 1,
+  "prompt_injection_flags": [],
+  "keywords": [
+    {"term": "Python", "context": "Required for API development", "priority": "required", "status": "supported improvement", "sources": ["p014"]},
+    {"term": "Go", "context": "Preferred language", "priority": "preferred", "status": "gap", "sources": []}
+  ],
+  "changes": [
+    {
+      "id": "c01",
+      "section": "skills",
+      "paragraph": "p014",
+      "operation": "prioritize_skill",
+      "keywords": ["Python"],
+      "before": "Languages: Java, Python",
+      "span": "Languages: Java, Python",
+      "replacement": "Languages: Python, Java",
+      "evidence": [{"paragraph": "p014", "quote": "Languages: Java, Python"}],
+      "reason": "Lead with the required language while retaining both skills."
+    }
+  ]
+}
