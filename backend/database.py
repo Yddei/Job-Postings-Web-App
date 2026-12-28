@@ -7,6 +7,34 @@ from functools import lru_cache
 PAGE_SIZE = 10
 MIN_SIMILARITY = 0.80
 
+WORD_FORMS = {
+    "intern": "internship", "interns": "internship", "internships": "internship",
+    "engineering": "engineer", "engineers": "engineer",
+    "development": "developer", "developers": "developer",
+    "grad": "graduate", "graduates": "graduate",
+}
+ABBREVIATIONS = {
+    "swe": "software engineer",
+    "sde": "software development engineer",
+    "ml": "machine learning",
+    "ai": "artificial intelligence",
+    "qa": "quality assurance",
+    "sre": "site reliability engineer",
+    "devops": "development operations",
+    "quant": "quantitative",
+    "ux": "user experience",
+    "ba": "business analyst",
+}
+
+
+def normalized_words(tokens: list[str]) -> list[str]:
+    """Expand job terminology identically in queries and titles."""
+    words = []
+    for token in tokens:
+        for word in ABBREVIATIONS.get(token, token).split():
+            words.append(WORD_FORMS.get(word, word))
+    return words
+
 
 def initialize(db):
     db.execute("PRAGMA journal_mode=WAL")
@@ -52,7 +80,7 @@ def replace_board(db, token, company, jobs, error=None):
 
 
 def search(db, role, location="", page=1):
-    words = role.casefold().replace("-", " ").split() or role.split()
+    words = normalized_words(role.casefold().replace("-", " ").split() or role.split())
     if not words:
         raise ValueError("Enter a job role")
 
@@ -67,7 +95,7 @@ def search(db, role, location="", page=1):
     def matches_job(title, loc):
         if location not in loc.casefold():
             return False
-        tokens = re.findall(r"\.?\w[\w+#]*(?:\.\w+)*", title.casefold())
+        tokens = normalized_words(re.findall(r"\.?\w[\w+#]*(?:\.\w+)*", title.casefold()))
         return all(any(matches_word(word, token) for token in tokens) for word in words)
 
     location = location.strip().casefold()

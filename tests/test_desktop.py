@@ -47,6 +47,43 @@ class DesktopTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute("SELECT pdf FROM master").fetchall(), [(sample.read_bytes(),)])
 
+    def test_paste_conversion(self):
+        window = ui.Window(self.db)
+        window.wait_for_save()
+        self.app.processEvents()
+        panel = window.paste
+        for invalid in ("", "  \n", "x" * (panel.LIMIT + 1)):
+            panel.editor.setPlainText(invalid)
+            self.assertFalse(panel.button.isEnabled())
+        panel.editor.setPlainText("x" * panel.LIMIT)
+        self.assertTrue(panel.button.isEnabled())
+        jd = "Analyst\nUse C++ and check x < y & z > 0"
+        panel.editor.setPlainText(jd)
+        panel.button.click()
+        self.assertIn("upload", panel.notice.text())
+        window.sidebar.preview.original = ui.QPixmap(10, 10)
+        with patch.object(ui, "Conversion") as worker, patch.object(window.results, "request") as request:
+            panel.button.click()
+            request.assert_not_called()
+            worker.return_value.start.assert_called_once()
+            database, job = worker.call_args.args
+            self.assertEqual(database, self.db)
+            self.assertEqual(job["description"], jd)
+            self.assertTrue(job["id"].startswith("paste-"))
+            self.assertTrue(panel.editor.isReadOnly())
+            self.assertFalse(window.bar.isEnabled())
+            window.failure("Try again")
+            window.done()
+            self.assertTrue(panel.button.isEnabled())
+            panel.button.click()
+            window.success("example.docx")
+            window.done()
+            self.assertFalse(panel.open_file.isHidden())
+            self.assertTrue(window.bar.isEnabled())
+            panel.editor.setPlainText("Another job")
+            self.assertTrue(panel.open_file.isHidden())
+            self.assertTrue(panel.button.isEnabled())
+
     def test_search_and_selection(self):
         window = ui.Window(self.db)
         window.wait_for_save()
@@ -78,8 +115,10 @@ class DesktopTests(unittest.TestCase):
             self.assertIn("unavailable", results.status.text())
             results.populate(dict(jobs=[], total=0, page=1, pages=0, synced=1))
             self.assertIn("No matching", results.status.text())
-            window.home()
+            self.assertIs(window.currentWidget(), results)
+            results.home_button.click()
             self.assertEqual(window.currentIndex(), 0)
+            self.assertEqual(window.bar.findChild(ui.QLineEdit, "roleInput").text(), "C++")
 
     def test_docx_pdf_pair(self):
         try:

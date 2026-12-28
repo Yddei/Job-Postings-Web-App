@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import sys
+from uuid import uuid4
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
@@ -12,7 +13,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkRe
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication, QGridLayout, QMessageBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 if __package__:
@@ -100,15 +101,61 @@ def button(icon: str, text: str = "") -> QPushButton:
     return control
 
 
-def search_panel(bar: QFrame) -> QWidget:
+class PastePanel(QWidget):
+    LIMIT = 40000
+
+    def __init__(self, start: Callable) -> None:
+        super().__init__()
+        self.setMaximumWidth(720)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(QLabel("Or paste a job description", objectName="hint"))
+        self.editor = QPlainTextEdit(objectName="personal")
+        self.editor.setAccessibleName("Job description")
+        self.editor.setPlaceholderText("Include the company, job title and requirements…")
+        self.editor.setMinimumHeight(85)
+        self.editor.setMaximumHeight(170)
+        layout.addWidget(self.editor)
+        actions = QHBoxLayout()
+        layout.addLayout(actions)
+        self.count = QLabel(objectName="meta")
+        actions.addWidget(self.count)
+        actions.addStretch()
+        self.open_file = nav("Open Word file", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.output_path)))
+        self.open_file.hide()
+        actions.addWidget(self.open_file)
+        self.button = QPushButton("Convert CV", objectName="convert")
+        self.button.setFixedSize(130, 44)
+        actions.addWidget(self.button)
+        self.notice = QLabel(objectName="progress")
+        self.notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.notice.setWordWrap(True)
+        layout.addWidget(self.notice)
+        self.editor.textChanged.connect(self.validate)
+        self.validate()
+        self.button.clicked.connect(lambda: start(
+            dict(id=f"paste-{uuid4().hex}", company="", title="Pasted JD"),
+            self.button, self.editor.toPlainText().strip()))
+
+    def validate(self) -> None:
+        text = self.editor.toPlainText()
+        self.notice.hide()
+        self.open_file.hide()
+        self.count.setText(f"{len(text):,} / {self.LIMIT:,}")
+        self.button.setText("Convert CV")
+        self.button.setEnabled(bool(text.strip()) and len(text) <= self.LIMIT)
+
+
+def search_panel(bar: QFrame, paste: PastePanel) -> QWidget:
     panel = QWidget()
     stack = QVBoxLayout(panel)
     stack.setContentsMargins(36, 0, 36, 0)
-    stack.setSpacing(32)
+    stack.setSpacing(18)
     stack.addStretch(44)
     title = QLabel(f'Job Post<span style="color:{MINT}">.</span>', objectName="title")
     stack.addWidget(title, alignment=CENTER)
     stack.addWidget(bar)
+    stack.addWidget(paste)
     stack.addStretch(56)
     return panel
 
@@ -439,7 +486,10 @@ class Results(QWidget):
         stack.setContentsMargins(20, 12, 20, 12)
         stack.setSpacing(12)
         header = QHBoxLayout()
-        header.setSpacing(32)
+        header.setSpacing(14)
+        self.home_button = nav("← Home", home)
+        self.home_button.setToolTip("Back to search, paste a job description or manage your master CV")
+        header.addWidget(self.home_button)
         brand = QPushButton("Job Post.", objectName="brand")
         brand.setToolTip("Back to search and Master CV")
         brand.clicked.connect(home)
@@ -607,7 +657,9 @@ class Window(QStackedWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
         self.bar = search_bar(self.search)
-        row.addWidget(search_panel(self.bar), 11)
+        self.paste = PastePanel(self.convert)
+        self.feedback = self.results
+        row.addWidget(search_panel(self.bar, self.paste), 11)
         self.sidebar = Sidebar(database)
         row.addWidget(self.sidebar, 9)
         QApplication.instance().aboutToQuit.connect(self.wait_for_save)
@@ -615,8 +667,9 @@ class Window(QStackedWidget):
     def convert(self, job: dict, control: QPushButton, text: str) -> None:
         if self.running:
             return
+        self.feedback = self.paste if control is self.paste.button else self.results
         if not self.sidebar.isEnabled() or self.sidebar.preview.original.isNull():
-            self.notify("Go back to Job Post and upload a master CV first.")
+            self.notify("Please upload a master CV on the home screen first.")
             return
         if not self.sidebar.save():
             self.notify("Could not save personal information. Check the local database.")
@@ -625,7 +678,10 @@ class Window(QStackedWidget):
         self.trigger = control
         self.trigger.setEnabled(False)
         self.trigger.setText("Working…")
-        self.results.open_file.hide()
+        self.feedback.open_file.hide()
+        self.bar.setEnabled(False)
+        self.paste.editor.setReadOnly(True)
+        self.sidebar.setEnabled(False)
         self.results.setEnabled(False)
         self.job_title = job["title"]
         self.dots = 0
@@ -641,8 +697,8 @@ class Window(QStackedWidget):
         self.task.start()
 
     def notify(self, text: str) -> None:
-        self.results.notice.setText(text)
-        self.results.notice.show()
+        self.feedback.notice.setText(text)
+        self.feedback.notice.show()
 
     def stage(self, text: str) -> None:
         self.activity = text
@@ -668,12 +724,15 @@ class Window(QStackedWidget):
     def success(self, path: str) -> None:
         self.animation.stop()
         self.trigger.setText("✓ Converted")
-        self.results.output_path = path
-        self.results.open_file.show()
+        self.feedback.output_path = path
+        self.feedback.open_file.show()
         self.notify(f"Word file saved in output/ for {self.job_title}.")
 
     def done(self) -> None:
         self.running = False
+        self.bar.setEnabled(True)
+        self.paste.editor.setReadOnly(False)
+        self.sidebar.setEnabled(True)
         self.results.setEnabled(True)
 
     def closeEvent(self, event) -> None:

@@ -32,6 +32,24 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(search(self.db, role)["total"], 0)
         self.assertEqual(search(self.db, "sofware engineer", "London")["total"], 0)
 
+    def test_job_terms_in_both_directions(self):
+        titles = ["Software Engineer Intern", "Software Engineering Internship",
+                  "SWE Interns", "Internal Software Engineer", "ML Engineer",
+                  "Machine Learning Engineer", "SDE Grad",
+                  "Software Development Engineer Graduate"]
+        with self.db:
+            replace_board(self.db, "test", "Example", [
+                (i, title, "Singapore", "https://example.org", "Description")
+                for i, title in enumerate(titles)
+            ])
+        for group in (titles[:3], titles[4:6], titles[6:]):
+            for query in group:
+                with self.subTest(query=query):
+                    jobs = search(self.db, query)["jobs"]
+                    self.assertCountEqual([job["title"] for job in jobs], group)
+        self.assertEqual(search(self.db, "software engineer internship")["total"], 3)
+        self.assertEqual(search(self.db, "SWE internships", "London")["total"], 0)
+
     def test_cache_and_removal(self):
         with self.db:
             replace_board(self.db, "test", "Example", [], "timeout")

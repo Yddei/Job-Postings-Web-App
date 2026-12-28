@@ -1,0 +1,70 @@
+flowchart TB
+    subgraph service["Job search · FastAPI on localhost port 8080"]
+        config["data/companies.csv<br/>Employer, provider and board token"]
+        sync["Parallel refresh<br/>At startup and six hours after each run"]
+        jobs[("data/jobs.sqlite3<br/>Board snapshots and cached descriptions")]
+        search["GET /search<br/>Normalize terms, match titles and filter locations<br/>10 results per page"]
+        details["GET /smartrecruiters/details<br/>Load a selected posting on demand"]
+        config --> sync
+        sync -->|Replace successful boards only| jobs
+        jobs --> search
+        jobs <-->|Read and cache descriptions| details
+    end
+
+    boards["Greenhouse · Lever · Ashby"] -->|Public listings| sync
+    sr["SmartRecruiters"] -->|Public listings| sync
+    sr -->|Description on cache miss| details
+
+    web["Browser · React<br/>Search and view postings"]
+    search --> web
+    details --> web
+
+    subgraph desktop["Desktop · PySide6"]
+        selected["Selected search result"]
+        paste["Pasted job description<br/>Bypasses the search server"]
+        master["Master DOCX<br/>LibreOffice renders a local PDF"]
+        profile["Optional contact form"]
+        privateDB[("agents/private/master.sqlite3<br/>DOCX, PDF and contact fields")]
+        convert["Convert CV<br/>Freeze job and master text for this run"]
+        runs[("agents/private/runs/&lt;run_id&gt;/<br/>Input and stage JSON files")]
+        selected --> convert
+        paste --> convert
+        master --> privateDB
+        profile --> privateDB
+        privateDB -->|PDF text extracted by PDFium| convert
+        convert -->|Save inputs| runs
+    end
+    search --> selected
+    details --> selected
+
+    subgraph workflow["Desktop conversion worker · Three Codex CLI calls"]
+        analysis["Analysis<br/>Compare requirements with CV evidence"]
+        flags{"Suspected prompt injection?"}
+        editor["Editor<br/>Tailor the CV using the change plan"]
+        reviewer["Reviewer<br/>Check the draft against the evidence"]
+        analysis --> flags
+        flags -->|No| editor
+        editor --> reviewer
+    end
+    convert -->|Job and extracted CV text| analysis
+    workflow -.->|Save structured responses| runs
+
+    subgraph local["Local validation and Word export"]
+        checks{"Review passed, identifiers match<br/>and approved content equals the draft?"}
+        blocked["Show warning and stop<br/>No file exported"]
+        build["Build Word document<br/>Merge saved contact details"]
+        output["output/*.docx"]
+        checks -->|No| blocked
+        checks -->|Yes| build
+        build --> output
+    end
+    flags -->|Yes| blocked
+    reviewer --> checks
+    privateDB -->|Contact fields stay local| build
+
+    classDef storage fill:#e5efff,stroke:#35629c,color:#142e50
+    classDef success fill:#ddf7eb,stroke:#28805b,color:#144c36
+    classDef warning fill:#ffebdf,stroke:#b54b22,color:#752c12
+    class jobs,privateDB,runs storage
+    class convert,output success
+    class blocked warning

@@ -12,6 +12,8 @@ For subsequent runs use `.\.venv\Scripts\python.exe server.py`.
 
 ## Layout
 
+See the [Mermaid architecture diagram](architecture.mmd) for the job search, desktop CV workflow and local data stores.
+
 - `backend/main.py` serves FastAPI routes, manages SQLAlchemy connections and runs the refresh task.
 - `backend/sync.py` retrieves boards in parallel.
 - `backend/database.py` stores board snapshots and queries SQLite.
@@ -67,6 +69,12 @@ the role, location and page to the server. The six optional contact fields save
 locally when you leave a field. Clear a field to omit it from future exports.
 
 ### Convert CV
+
+On the desktop home screen, search for a listing or paste a plain-text job description
+below the search bar (up to 40,000 characters). Include the employer and role in
+the pasted text. Select **Convert CV** to use the same master CV and review workflow.
+Pasting skips the search server. The home screen shows progress and **Open Word file**
+after export. Pasted jobs use "Pasted JD" in the filename.
 
 Use a recent Codex CLI with ChatGPT sign-in. Check with `codex login status`.
 Run `codex login` if needed. The desktop runner expects the native executable or
