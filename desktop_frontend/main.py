@@ -7,12 +7,12 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import Qt, QUrl, QUrlQuery, QTimer
-from PySide6.QtGui import QDesktopServices, QImage, QPixmap
+from PySide6.QtCore import QRectF, Qt, QUrl, QUrlQuery, QTimer
+from PySide6.QtGui import QDesktopServices, QImage, QPainterPath, QPixmap, QRegion
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
-    QApplication, QGridLayout, QMessageBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QComboBox, QGridLayout, QMessageBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -36,10 +36,16 @@ PATHS = {
 
 STYLE = """
 QWidget { background: transparent; color: #f6f6f7; font: 16px 'Segoe UI'; }
-#window { background: #101113; }
-#sidebar { background: #17191c; border-left: 1px solid #303338; }
+#window { background: #101113; border: 1px solid #303338; border-radius: 18px; }
+#sidebar { background: #17191c; border: 1px solid #303338; border-radius: 22px; }
 #title { font-size: 44px; font-weight: 600; }
 #bar { background: #202225; border: 1px solid #383b40; border-radius: 35px; }
+#searchMode { background: #202225; border: 1px solid #565b60; border-radius: 18px;
+              padding: 4px 8px; font-size: 14px; }
+#searchMode:focus { border-color: #86c6af; }
+#searchMode::drop-down { width: 20px; border: none; background: transparent; }
+#searchMode QAbstractItemView { background: #202225; border: 1px solid #565b60;
+                                border-radius: 10px; padding: 4px; selection-background-color: #356350; }
 #divider { background: #414348; }
 #hint { color: #a4a8b0; }
 #heading { font-size: 21px; font-weight: 600; }
@@ -59,8 +65,8 @@ QScrollBar::handle:vertical { background: #44484d; border-radius: 4px; min-heigh
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 #go { border-radius: 24px; }
-#personal { color: white; background: #202225; border: 1px solid #383b40; border-radius: 7px; padding: 5px 9px; font-size: 14px; }
-#personal:focus { border-color: #86c6af; }
+#personal, #domainsInput { color: white; background: #202225; border: 1px solid #383b40; border-radius: 12px; padding: 5px 9px; font-size: 14px; }
+#personal:focus, #domainsInput:focus { border-color: #86c6af; }
 #progress { color: #b3f4d4; font-size: 14px; }
 #convert { background: white; color: #101113; }
 QLineEdit { border: none; selection-background-color: #356350; }
@@ -146,7 +152,7 @@ class PastePanel(QWidget):
         self.button.setEnabled(bool(text.strip()) and len(text) <= self.LIMIT)
 
 
-def search_panel(bar: QFrame, paste: PastePanel) -> QWidget:
+def search_panel(bar: QWidget, paste: PastePanel) -> QWidget:
     panel = QWidget()
     stack = QVBoxLayout(panel)
     stack.setContentsMargins(36, 0, 36, 0)
@@ -160,41 +166,103 @@ def search_panel(bar: QFrame, paste: PastePanel) -> QWidget:
     return panel
 
 
-def search_bar(submit: Callable, results: bool = False) -> QFrame:
+class SearchMode(QComboBox):
+    def showPopup(self) -> None:
+        super().showPopup()
+        popup = self.view().window()
+        # Qt draws the options in a separate window from the styled dropdown.
+        if popup is not self.window():
+            shape = QPainterPath()
+            shape.addRoundedRect(QRectF(popup.rect()), 12, 12)
+            popup.setMask(QRegion(shape.toFillPolygon().toPolygon()))
+
+
+def search_bar(submit: Callable, submit_web: Callable, results: bool = False) -> QWidget:
+    panel = QWidget()
+    panel.setMaximumWidth(720)
+    stack = QVBoxLayout(panel)
+    stack.setContentsMargins(0, 0, 0, 0)
+    stack.setSpacing(8)
     bar = QFrame(objectName="bar")
     bar.setFixedHeight(60 if results else 70)
     if results:
         bar.setStyleSheet("#bar { border-radius: 30px; }")
-    bar.setMaximumWidth(720)
+    stack.addWidget(bar)
     row = QHBoxLayout(bar)
     padding = 5 if results else 10
-    row.setContentsMargins(26, padding, padding, padding)
+    row.setContentsMargins(12, padding, padding, padding)
     row.setSpacing(12)
-    row.addWidget(symbol("search"))
+    mode = SearchMode(objectName="searchMode")
+    mode.setFixedHeight(36)
+    mode.setAccessibleName("Search mode")
+    mode.addItem("Job boards", False)
+    mode.addItem("Boolean", True)
+    mode.setToolTip("Boolean searches use LangSearch")
+    row.addWidget(mode)
+
+    fields = QStackedWidget()
+    normal = QWidget()
+    job_fields = QHBoxLayout(normal)
+    job_fields.setContentsMargins(0, 0, 0, 0)
+    job_fields.setSpacing(8)
     role = QLineEdit(placeholderText="Job role", objectName="roleInput")
     location = QLineEdit(placeholderText="All locations", objectName="locationInput")
-    go = button("arrow")
-
-    def search() -> None:
-        if role.text().strip():
-            submit(role.text().strip(), location.text().strip())
-        else:
-            role.setFocus()
-            role.setPlaceholderText("Enter a job role")
-
     for field in (role, location):
+        field.setMinimumWidth(0)
         field.setMaxLength(120)
-        field.returnPressed.connect(search)
-    go.clicked.connect(search)
-    row.addWidget(role, 4)
+    job_fields.addWidget(role, 4)
     divider = QFrame(objectName="divider")
     divider.setFixedSize(1, 30)
-    row.addWidget(divider)
-    row.addSpacing(4)
-    row.addWidget(symbol("location"))
-    row.addWidget(location, 3)
+    job_fields.addWidget(divider)
+    job_fields.addWidget(location, 3)
+    fields.addWidget(normal)
+
+    query = QLineEdit(placeholderText="Boolean query", objectName="booleanInput")
+    query.setAccessibleName("Boolean query")
+    query.setToolTip("Use uppercase AND, OR and NOT, parentheses, or quotes for exact phrases")
+    query.setMaxLength(500)
+    fields.addWidget(query)
+    row.addWidget(fields, 1)
+
+    domains = QLineEdit(placeholderText="Domains (optional, comma-separated)", objectName="domainsInput")
+    domains.setAccessibleName("Search domains")
+    domains.setToolTip("Enter up to 10 domains, or leave blank to search the default job board domains")
+    domains.setMaxLength(1500)
+    domains.hide()
+    stack.addWidget(domains)
+    go = button("arrow")
+
+    def change_mode() -> None:
+        web = mode.currentData()
+        fields.setCurrentIndex(int(web))
+        domains.setVisible(web)
+        go.setAccessibleName("Run Boolean web search" if web else "Search jobs")
+
+    def search() -> None:
+        web = mode.currentData()
+        field = query if web else role
+        text = field.text().strip()
+        if not text:
+            field.setFocus()
+            field.setPlaceholderText("Enter a Boolean query" if web else "Enter a job role")
+        elif web:
+            submit_web(text, domains.text().strip())
+        else:
+            submit(text, location.text().strip())
+
+    mode.currentIndexChanged.connect(change_mode)
+    for field in (role, location, query, domains):
+        field.returnPressed.connect(search)
+    go.clicked.connect(search)
     row.addWidget(go)
-    return bar
+    return panel
+
+
+def copy_search_fields(source: QWidget, target: QWidget) -> None:
+    for name in ("roleInput", "locationInput", "booleanInput", "domainsInput"):
+        target.findChild(QLineEdit, name).setText(source.findChild(QLineEdit, name).text())
+    target.findChild(QComboBox, "searchMode").setCurrentIndex(
+        source.findChild(QComboBox, "searchMode").currentIndex())
 
 
 class CoverPreview(QLabel):
@@ -233,15 +301,17 @@ class JobCard(QPushButton):
 
 
 def listing(job: dict, kind: str) -> QWidget:
-    company, role, location = job["company"], job["title"], job["location"] or "Location unspecified"
+    company, role = job["company"], job["title"]
     frame = QFrame(objectName=kind) if kind == "summary" else JobCard(objectName=kind)
     layout = QVBoxLayout(frame)
     article = kind == "summary"
     inset = 0 if article else 18
     layout.setContentsMargins(inset, inset, inset, inset)
     layout.setSpacing(7)
-    for text, style in [(company, "company"), (role, "jobTitle" if article else "role"),
-                        (location, "meta")]:
+    fields = [(company, "company"), (role, "jobTitle" if article else "role")]
+    if "location" in job:
+        fields.append((job["location"] or "Location unspecified", "meta"))
+    for text, style in fields:
         label = QLabel(objectName=style)
         label.setTextFormat(Qt.TextFormat.PlainText)
         label.setText(text)
@@ -423,7 +493,7 @@ class ListingText(HTMLParser):
             self.parts.append(data)
 
 
-def description(job: dict, message: str = "", start: Callable | None = None) -> QWidget:
+def description(job: dict, message: str = "", start: Callable | None = None, *, web: bool = False) -> QWidget:
     page = QWidget()
     layout = QVBoxLayout(page)
     layout.setContentsMargins(0, 0, 16, 0)
@@ -434,32 +504,35 @@ def description(job: dict, message: str = "", start: Callable | None = None) -> 
     url = QUrl(job.get("url") or "", QUrl.ParsingMode.StrictMode)
     link = QPushButton("View posting ↗")
     link.setFixedSize(158, 44)
-    link.setEnabled(bool(url.isValid() and url.scheme() == "https" and url.host() and not url.userInfo()))
+    schemes = {"http", "https"} if web else {"https"}
+    link.setEnabled(bool(url.isValid() and url.scheme() in schemes and url.host() and not url.userInfo()))
     link.clicked.connect(lambda: QDesktopServices.openUrl(url))
     actions.addWidget(link)
-    convert = QPushButton("Convert CV", objectName="convert")
-    convert.setFixedSize(150, 44)
-    convert.setEnabled(bool(start and not message and job.get("description", "").strip()))
-    if start:
-        convert.clicked.connect(lambda: start(job, convert, copy.text()))
-    actions.addWidget(convert)
+    if not web:
+        convert = QPushButton("Convert CV", objectName="convert")
+        convert.setFixedSize(150, 44)
+        convert.setEnabled(bool(start and not message and job.get("description", "").strip()))
+        if start:
+            convert.clicked.connect(lambda: start(job, convert, copy.text()))
+        actions.addWidget(convert)
+        if not message and not convert.isEnabled():
+            layout.addWidget(QLabel("A job description is required to convert.", objectName="meta"))
     actions.addStretch()
-    if not message and not convert.isEnabled():
-        layout.addWidget(QLabel("A job description is required to convert.", objectName="meta"))
     rule = QFrame(objectName="divider")
     rule.setFixedHeight(1)
     layout.addWidget(rule)
-    parser = ListingText()
-    parser.feed(job.get("description") or "")
-    parser.close()
     copy = QLabel(objectName="copy")
     copy.setTextFormat(Qt.TextFormat.PlainText)
     copy.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     copy.setMinimumWidth(1)
     copy.setWordWrap(True)
-    lines = "".join(parser.parts).splitlines()
-    copy.setText(message or "\n\n".join(line.strip() for line in lines if line.strip())
-                 or "See the original posting for details.")
+    text = job.get("description") or ""
+    if not web:
+        parser = ListingText()
+        parser.feed(text)
+        parser.close()
+        text = "\n\n".join(line.strip() for line in "".join(parser.parts).splitlines() if line.strip())
+    copy.setText(message or text or "See the original posting for details.")
     layout.addWidget(copy)
     layout.addStretch()
     return page
@@ -494,7 +567,7 @@ class Results(QWidget):
         brand.setToolTip("Back to search and Master CV")
         brand.clicked.connect(home)
         header.addWidget(brand)
-        self.bar = search_bar(self.search, results=True)
+        self.bar = search_bar(self.search, self.search_web, results=True)
         header.addWidget(self.bar, 1)
         stack.addLayout(header)
         navigation = QHBoxLayout()
@@ -534,18 +607,23 @@ class Results(QWidget):
         if reply:
             reply.abort()
 
-    def request(self, endpoint: str, params: dict, done: Callable) -> None:
+    def request(self, endpoint: str, params: dict, done: Callable, *, post: bool = False) -> None:
         self.cancel(endpoint)
         url = QUrl("http://127.0.0.1:8080/" + endpoint)
-        query = QUrlQuery()
-        for key, value in params.items():
-            query.addQueryItem(key, bytes(QUrl.toPercentEncoding(str(value))).decode())
-        url.setQuery(query)
+        if not post:
+            query = QUrlQuery()
+            for key, value in params.items():
+                query.addQueryItem(key, bytes(QUrl.toPercentEncoding(str(value))).decode())
+            url.setQuery(query)
         request = QNetworkRequest(url)
         request.setTransferTimeout(30000)
         request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
                              QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
-        reply = self.network.get(request)
+        if post:
+            request.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
+            reply = self.network.post(request, json.dumps(params).encode())
+        else:
+            reply = self.network.get(request)
         self.pending[endpoint] = reply
 
         def complete() -> None:
@@ -554,7 +632,8 @@ class Results(QWidget):
                 return
             del self.pending[endpoint]
             data = None
-            if reply.error() == QNetworkReply.NetworkError.NoError:
+            status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+            if reply.error() == QNetworkReply.NetworkError.NoError or (post and status and status >= 400):
                 try:
                     data = json.loads(bytes(reply.readAll()))
                 except ValueError:
@@ -564,20 +643,54 @@ class Results(QWidget):
         reply.finished.connect(complete)
 
     def search(self, role: str, location: str) -> None:
+        self.bar.findChild(QComboBox, "searchMode").setCurrentIndex(0)
         self.role, self.location = role, location
         self.bar.findChild(QLineEdit, "roleInput").setText(role)
         self.bar.findChild(QLineEdit, "locationInput").setText(location)
         self.fetch(1)
 
     def fetch(self, page: int) -> None:
+        self.prepare_search("Searching job boards…")
+        self.request("search", dict(role=self.role, location=self.location, page=page), self.populate)
+
+    def search_web(self, query: str, domains: str) -> None:
+        self.bar.findChild(QComboBox, "searchMode").setCurrentIndex(1)
+        self.bar.findChild(QLineEdit, "booleanInput").setText(query)
+        self.bar.findChild(QLineEdit, "domainsInput").setText(domains)
+        self.prepare_search("Searching with LangSearch…")
+        payload = {"query": query}
+        if domains:
+            payload["domains"] = domains
+        self.request("api/web-search", payload, self.populate_web, post=True)
+
+    def prepare_search(self, message: str) -> None:
         self.retry.stop()
-        self.cancel("smartrecruiters/details")
+        for endpoint in list(self.pending):
+            self.cancel(endpoint)
         self.previous.hide()
         self.next.hide()
         self.cards.setWidget(QWidget())
         self.detail.setWidget(QWidget())
-        self.status.setText("Searching job boards…")
-        self.request("search", dict(role=self.role, location=self.location, page=page), self.populate)
+        self.status.setText(message)
+
+    def populate_web(self, data: dict) -> None:
+        results, candidates, usage = data.get("results"), data.get("candidates"), data.get("usage")
+        if (not isinstance(results, list) or not isinstance(candidates, int)
+                or not isinstance(usage, dict)
+                or not all(isinstance(usage.get(key), int) for key in ("input_tokens", "output_tokens"))
+                or not all(isinstance(source, dict) and all(
+                    isinstance(source.get(key), str) for key in ("title", "domain", "url", "snippet")
+                ) for source in results)):
+            detail = data.get("detail")
+            self.status.setText(detail if isinstance(detail, str) else "Boolean web search unavailable.")
+            return
+        tokens = usage["input_tokens"] + usage["output_tokens"]
+        self.status.setText(f"{len(results)} of {candidates} candidates matched · {tokens:,} tokens")
+        if results:
+            self.show_list([
+                dict(title=source["title"] or source["domain"], company=source["domain"],
+                     url=source["url"], description=source["snippet"]) for source in results
+            ], web=True)
 
     def populate(self, data: dict) -> None:
         jobs = data.get("jobs")
@@ -600,6 +713,9 @@ class Results(QWidget):
         self.next.setVisible(pages > 1)
         self.previous.setEnabled(self.page > 1)
         self.next.setEnabled(self.page < pages)
+        self.show_list(jobs)
+
+    def show_list(self, jobs: list[dict], *, web: bool = False) -> None:
         content = QWidget()
         rows = QVBoxLayout(content)
         rows.setContentsMargins(0, 0, 8, 0)
@@ -608,7 +724,7 @@ class Results(QWidget):
         for job in jobs:
             card = listing(job, "card")
             card.setCursor(Qt.CursorShape.PointingHandCursor)
-            card.clicked.connect(lambda checked=False, j=job, c=card: self.select(j, c))
+            card.clicked.connect(lambda checked=False, j=job, c=card: self.select(j, c, web=web))
             rows.addWidget(card)
             self.buttons.append(card)
         rows.addStretch()
@@ -616,15 +732,17 @@ class Results(QWidget):
         for card in self.buttons:
             card.fit_text()
         self.cards.verticalScrollBar().setValue(0)
-        self.select(jobs[0], self.buttons[0])
+        self.select(jobs[0], self.buttons[0], web=web)
 
-    def select(self, job: dict, selected: QPushButton) -> None:
+    def select(self, job: dict, selected: QPushButton, *, web: bool = False) -> None:
         self.cancel("smartrecruiters/details")
         for card in self.buttons:
             card.setObjectName("selected" if card is selected else "card")
             card.style().polish(card)
         self.detail.verticalScrollBar().setValue(0)
-        if job.get("provider") == "smartrecruiters" and not job.get("description"):
+        if web:
+            self.detail.setWidget(description(job, web=True))
+        elif job.get("provider") == "smartrecruiters" and not job.get("description"):
             self.detail.setWidget(description(job, "Loading description…"))
 
             def show(data: dict) -> None:
@@ -654,9 +772,9 @@ class Window(QStackedWidget):
         self.animation.timeout.connect(self.animate)
         self.addWidget(self.results)
         row = QHBoxLayout(home)
-        row.setContentsMargins(0, 0, 0, 0)
+        row.setContentsMargins(0, 12, 12, 12)
         row.setSpacing(0)
-        self.bar = search_bar(self.search)
+        self.bar = search_bar(self.search, self.search_web)
         self.paste = PastePanel(self.convert)
         self.feedback = self.results
         row.addWidget(search_panel(self.bar, self.paste), 11)
@@ -750,15 +868,21 @@ class Window(QStackedWidget):
 
     def search(self, role: str, location: str) -> None:
         self.sidebar.save()
+        copy_search_fields(self.bar, self.results.bar)
         self.setCurrentWidget(self.results)
         self.results.search(role, location)
+
+    def search_web(self, query: str, domains: str) -> None:
+        self.sidebar.save()
+        copy_search_fields(self.bar, self.results.bar)
+        self.setCurrentWidget(self.results)
+        self.results.search_web(query, domains)
 
     def home(self) -> None:
         self.results.retry.stop()
         for endpoint in list(self.results.pending):
             self.results.cancel(endpoint)
-        for field in self.bar.findChildren(QLineEdit):
-            field.setText(self.results.bar.findChild(QLineEdit, field.objectName()).text())
+        copy_search_fields(self.results.bar, self.bar)
         self.setCurrentIndex(0)
 
 

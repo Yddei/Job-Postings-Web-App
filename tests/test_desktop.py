@@ -120,6 +120,50 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(window.currentIndex(), 0)
             self.assertEqual(window.bar.findChild(ui.QLineEdit, "roleInput").text(), "C++")
 
+    def test_boolean_search_mode(self):
+        window = ui.Window(self.db)
+        window.wait_for_save()
+        self.app.processEvents()
+        bar, results = window.bar, window.results
+        mode = bar.findChild(ui.QComboBox, "searchMode")
+        go = bar.findChild(ui.QPushButton, "go")
+        query = bar.findChild(ui.QLineEdit, "booleanInput")
+        domains = bar.findChild(ui.QLineEdit, "domainsInput")
+        self.assertEqual(mode.currentIndex(), 0)
+        self.assertTrue(domains.isHidden())
+        with patch.object(results, "request") as request:
+            mode.setCurrentIndex(1)
+            self.assertFalse(domains.isHidden())
+            go.click()
+            request.assert_not_called()
+            query.setText("engineer AND Singapore")
+            domains.setText("jobs.example.org")
+            go.click()
+            request.assert_called_once_with(
+                "api/web-search", {"query": "engineer AND Singapore", "domains": "jobs.example.org"},
+                results.populate_web, post=True)
+            self.assertIs(window.currentWidget(), results)
+            results.populate_web({
+                "results": [{"title": "Engineer", "domain": "jobs.example.org",
+                             "url": "https://jobs.example.org/posting", "snippet": "Use x < y & z > 0"}],
+                "candidates": 2,
+                "usage": {"input_tokens": 4, "output_tokens": 10},
+            })
+            self.assertIn("1 of 2", results.status.text())
+            detail = results.detail.widget()
+            self.assertEqual(detail.findChild(ui.QLabel, "copy").text(), "Use x < y & z > 0")
+            self.assertIsNone(detail.findChild(ui.QPushButton, "convert"))
+            self.assertTrue(detail.findChild(ui.QPushButton).isEnabled())
+            self.assertTrue(results.next.isHidden())
+            results.home_button.click()
+            self.assertEqual(mode.currentIndex(), 1)
+            self.assertEqual(query.text(), "engineer AND Singapore")
+            mode.setCurrentIndex(0)
+            bar.findChild(ui.QLineEdit, "roleInput").setText("Engineer")
+            go.click()
+            request.assert_called_with("search", {"role": "Engineer", "location": "", "page": 1},
+                                       results.populate)
+
     def test_docx_pdf_pair(self):
         try:
             office_path()

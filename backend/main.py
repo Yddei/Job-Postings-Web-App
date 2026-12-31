@@ -1,14 +1,18 @@
 ﻿import asyncio
+import os
 from contextlib import asynccontextmanager, contextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, URL
 
 from .database import initialize, search
-from .providers import smartrecruiters
+from .providers import langsearch, smartrecruiters
 from .sync import LOG, ROOT, refresh
+
+load_dotenv(ROOT / ".env")
 
 FRONTEND = ROOT / "frontend"
 engine = create_engine(URL.create("sqlite", database=str(ROOT / "data/jobs.sqlite3")),
@@ -55,8 +59,29 @@ app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
 @app.get("/", include_in_schema=False)
 @app.get("/results", include_in_schema=False)
+@app.get("/web-search", include_in_schema=False)
 def home():
     return FileResponse(FRONTEND / "index.html")
+
+
+@app.post("/api/web-search")
+def web_search(request: langsearch.SearchRequest):
+    try:
+        query = request.query.strip()
+        matches = langsearch.compile_query(query)
+        domains = langsearch.parse_domains(request.domains)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    key = os.environ.get("LANGSEARCH_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(503, "Set LANGSEARCH_API_KEY in the project .env and restart the server.")
+    try:
+        return langsearch.search(key, query, domains, request.count, matches)
+    except langsearch.SearchLimited as exc:
+        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after is not None else None
+        raise HTTPException(429, str(exc), headers=headers) from exc
+    except langsearch.SearchUnavailable as exc:
+        raise HTTPException(502, str(exc)) from exc
 
 
 @app.get("/search")

@@ -10,15 +10,41 @@
 <body>
   <main>
     <h1><a href="/">Job Post<span>.</span></a></h1>
-    <div id="root">
-      <form action="/results">
-        <label><input aria-label="Job role" name="role" placeholder="Job role" required maxlength="120"></label>
-        <label><input aria-label="Location" name="location" placeholder="All locations" maxlength="120"></label>
-        <button aria-label="Search jobs">→</button>
-      </form>
+    <div class="search-controls">
+      <select id="search-mode" aria-label="Search mode">
+        <option value="jobs">Job boards</option>
+        <option value="boolean">Boolean web search</option>
+      </select>
+      <div id="root">
+        <form action="/results">
+          <label><input aria-label="Job role" name="role" placeholder="Job role" required maxlength="120"></label>
+          <label><input aria-label="Location" name="location" placeholder="All locations" maxlength="120"></label>
+          <button aria-label="Search jobs">→</button>
+        </form>
+      </div>
+      <div id="boolean-controls" hidden>
+        <form id="web-search-form">
+          <label><input name="query" aria-label="Boolean query" required maxlength="500"
+            placeholder='("data analyst" OR "business analyst") AND Singapore'
+            aria-describedby="query-help"></label>
+          <button type="submit" aria-label="Run Boolean web search">→</button>
+        </form>
+        <p id="query-help">Use uppercase AND, OR and NOT, parentheses, or quotes for exact phrases.</p>
+        <label class="web-domains" for="domains">Domains
+          <input id="domains" name="domains" form="web-search-form" required maxlength="1500"
+            value="job-boards.greenhouse.io,jobs.lever.co,jobs.ashbyhq.com,careers.smartrecruiters.com"
+            aria-describedby="domains-help">
+        </label>
+        <p id="domains-help">Enter up to 10 domains, separated by commas.</p>
+      </div>
     </div>
+    <section id="web-results" aria-label="Boolean web search results" hidden>
+      <p id="web-status" role="status"></p>
+      <ul id="web-matches"></ul>
+    </section>
   </main>
   <script src="/static/results.js"></script>
+  <script src="/static/web-search.js" defer></script>
   <script type="module" src="/static/app.js"></script>
 </body>
 </html>

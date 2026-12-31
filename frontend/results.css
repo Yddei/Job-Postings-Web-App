@@ -63,3 +63,26 @@ article h2 { font-size:27px; line-height:1.25; margin:8px 0; font-weight:600 }
   .pagination { font-size:12px; gap:6px; justify-content:space-between }
   .pagination button { padding:8px; white-space:nowrap }
 }
+.search-controls { --bar-padding:10px; display:flex; align-items:flex-start; gap:12px; width:min(900px,90vw) }
+.results .search-controls { --bar-padding:6px; flex:1; width:100%; max-width:900px; min-width:0 }
+.search-controls #root, #boolean-controls { flex:1; min-width:0 }
+.search-controls form { width:100%; padding:var(--bar-padding) }
+#search-mode { height:calc(50px + 2 * var(--bar-padding)); padding:0 14px;
+  border:1px solid #565b60; border-radius:40px; background:#202225; color:inherit; font:inherit }
+#search-mode:focus-visible, .web-domains input:focus-visible { outline:2px solid #84bca5 }
+.boolean-mode main { display:block; min-height:0; width:min(900px,90vw); margin:0 auto; padding:40px 0 }
+.boolean-mode .search-controls { width:100% }
+.boolean-mode.results h1 { margin-bottom:24px }
+#boolean-controls p, #web-status { margin:10px 0 16px; color:#bdc3ca; font-size:14px }
+#boolean-controls button:disabled { opacity:.65; cursor:wait }
+.web-domains { padding:0; height:auto; gap:12px; flex-wrap:wrap }
+.web-domains input { flex:1 1 240px; border:1px solid #565b60; border-radius:8px; padding:10px }
+#web-results { margin-top:24px }
+#web-status:empty { display:none }
+#web-matches { list-style:none; margin:0; padding:0 }
+#web-matches a { color:#b3f4d4; text-decoration:underline; width:fit-content }
+@media(max-width:560px) {
+  .search-controls { flex-direction:column }
+  .search-controls #root, #boolean-controls { width:100% }
+  #search-mode { height:48px }
+}

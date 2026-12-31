@@ -30,10 +30,11 @@ function description(html) {
 async function results() {
   document.body.classList.add("results");
   const query = new URLSearchParams(location.search);
-  for (const input of document.querySelectorAll("form input")) input.value = query.get(input.name) || "";
+  for (const input of document.querySelectorAll("#root input")) input.value = query.get(input.name) || "";
   document.title = (query.get("role") || "Results") + " — Job Post";
   const section = document.createElement("section");
   section.id = "matches";
+  section.hidden = document.body.classList.contains("boolean-mode");
   const status = element("p", "", "Searching job boards…");
   status.id = "status";
   status.setAttribute("role", "status");

@@ -33,6 +33,20 @@ Searches read SQLite, including during refresh. A failed board retains its previ
 A successful empty response removes that board's listings. Removing a token removes its jobs on the next refresh when at least one token remains configured.
 The initial import requires network access to the configured job boards. React and Tailwind load from CDNs.
 
+## Boolean web search
+
+Set `LANGSEARCH_API_KEY` in the project-root `.env` file and start or restart the server with `.\scripts\start.ps1`.
+The server loads that file at startup. A value already set in the server's environment takes precedence.
+
+Choose **Boolean web search** in the search mode dropdown beside the web search bar. Enter a query and submit it to call LangSearch. **Job boards** is the default and searches the local database. Greenhouse, Lever, Ashby and SmartRecruiters are prefilled in Boolean mode. You can replace them with up to 10 comma-separated domains.
+
+Try `("data analyst" OR "business analyst") AND Singapore NOT internship`. Adjacent terms mean AND. NOT binds first, then AND, then OR. Parentheses override precedence.
+LangSearch retrieves candidates with its domain filter. Job Post applies the Boolean expression to the returned titles and snippets, so matching pages outside the candidate set may be missed.
+
+`POST /api/web-search` accepts a JSON body with `query`, optional comma-separated `domains`, and optional `count` (default 10, maximum 20). The response includes matching links, the number of candidates checked, and input and output token usage. The web UI requests 10 candidates per search.
+
+The single server worker applies a rolling limit of five requests per second and budgets 1,000,000 tokens per rolling minute. It reserves capacity before sending each request and reconciles it with LangSearch's reported usage. LangSearch enforces account-wide limits, including usage from other clients and its daily allowance. See the [LangSearch API guide](https://docs.langsearch.com/reference/search-api-guide) and [plan limits](https://langsearch.com/pricing).
+
 ## Job board configuration
 
 Set both provider and board_token in data/companies.csv. The token is the employer's public board identifier, with its original capitalization. Leave both fields blank to skip an employer.
@@ -58,14 +72,16 @@ Start the web server with .\scripts\start.ps1. If it is already running on
 ```
 
 The desktop app uses the same search and posting detail endpoints as the website.
+Choose **Boolean** inside its search bar to search with LangSearch. Leaving the domains field blank uses the default job board domains. Results show snippets and link to their sources.
 Click Job Post to return to the master CV. Upload or replace a DOCX up to 20 MiB.
 The app uses local LibreOffice to generate a PDF. Install LibreOffice in its
 standard Windows location, place it in .venv/LibreOffice or put soffice on PATH.
 The desktop app saves the original DOCX, its filename and the PDF together in
 agents/private/master.sqlite3. Use the arrows to preview additional pages.
 Older PDF uploads remain readable until replaced with a DOCX. The database is local to this project checkout and
-unencrypted. Anyone with access to the file can read the CV. Search sends only
-the role, location and page to the server. The six optional contact fields save
+unencrypted. Anyone with access to the file can read the CV. Search sends the
+role, location and page in Job boards mode, or the query and any custom domains
+in Boolean mode. The six optional contact fields save
 locally when you leave a field. Clear a field to omit it from future exports.
 
 ### Convert CV
